@@ -1,0 +1,9 @@
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Arduino build artifacts (in-tree builds)
+build/
+*.elf
+*.hex
