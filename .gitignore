@@ -3,7 +3,34 @@
 Thumbs.db
 desktop.ini
 
-# Arduino build artifacts (in-tree builds)
+# Arduino build artifacts
 build/
 *.elf
 *.hex
+
+# Node.js / 快应用
+node_modules/
+dist/
+out/
+*.log
+npm-debug.log*
+
+# 快应用/安卓产物
+*.rpk
+*.vpk
+*.apk
+*.aab
+
+# Android Studio / Gradle
+.gradle/
+.idea/
+*.iml
+local.properties
+
+# 研究下载（第三方源码，不入库）
+software/band/_research/
+
+# 构建工具依赖与密钥（不入库）
+software/band/companion-android/tools/*.jar
+software/band/companion-android/tools/*.jks
+software/band/companion-android/tools/*.class

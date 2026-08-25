@@ -1,0 +1,123 @@
+<template>
+  <div class="page">
+    <text class="title">interconnect 测试</text>
+    <text class="status">连接: {{connStatus}}</text>
+    <input type="button" class="btn" value="刷新连接状态" onclick="refreshState" />
+    <input type="button" class="btn" value="发送 ping" onclick="sendPing" />
+    <text class="status">收到: {{lastMsg}}</text>
+    <text class="detail">{{detail}}</text>
+  </div>
+</template>
+
+<script>
+  // interconnect: 手环快应用 ↔ 安卓配套 App（包名+签名需一致）
+  // API 形态来自官方文档示例, 以最终研究核实为准 (见 M2安卓配套App_设计草案.md)
+  import interconnect from '@system.interconnect'
+
+  let ic = null
+
+  export default {
+    private: {
+      connStatus: '未知',
+      lastMsg: '（无）',
+      detail: ''
+    },
+    onReady() {
+      const self = this
+      ic = interconnect.instance()
+      if (ic) {
+        // 必须无条件赋值（instance() 初始 onmessage 为 undefined）
+        ic.onmessage = function (data) {
+          self.lastMsg = '收到: ' + JSON.stringify(data)
+          self.detail = String(data && data.data ? data.data : '').substring(0, 80)
+          console.log('[ic] onmessage:', JSON.stringify(data))
+        }
+      }
+      self.refreshState()
+    },
+    refreshState() {
+      const self = this
+      if (!ic) {
+        self.connStatus = 'instance 未创建'
+        return
+      }
+      ic.getReadyState({
+        success: function (data) {
+          // status: 1=连接成功 2=断开
+          self.connStatus = (data && data.status === 1) ? '已连接' : '未连接(status=' + (data && data.status) + ')'
+          console.log('[ic] getReadyState:', JSON.stringify(data))
+        },
+        fail: function (data, code) {
+          self.connStatus = '查询失败 code=' + code
+          console.log('[ic] getReadyState fail:', data, code)
+        }
+      })
+    },
+    sendPing() {
+      const self = this
+      if (!ic) {
+        self.lastMsg = 'instance 未创建'
+        return
+      }
+      // 信封格式与安卓桥接 App 一致：{id, message:{msgtype:"PET", message:"{...}"}}
+      const envelope = {
+        id: String(Date.now()),
+        message: JSON.stringify({
+          msgtype: 'PET',
+          message: JSON.stringify({ cmd: 'get_state' })
+        })
+      }
+      ic.send({
+        data: envelope,
+        success: function () {
+          self.lastMsg = 'get_state 已发送'
+          console.log('[ic] sent')
+        },
+        fail: function (data, code) {
+          self.lastMsg = '发送失败 code=' + code
+          console.log('[ic] send fail:', data, code)
+        }
+      })
+    }
+  }
+</script>
+
+<style>
+  .page {
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    background-color: #101418;
+  }
+
+  .title {
+    font-size: 22px;
+    font-weight: bold;
+    color: #ffd166;
+    margin-bottom: 10px;
+  }
+
+  .status {
+    font-size: 16px;
+    color: #4ecca3;
+    margin-bottom: 6px;
+    lines: 2;
+  }
+
+  .detail {
+    font-size: 14px;
+    color: #c5cdea;
+    margin-bottom: 14px;
+    lines: 4;
+  }
+
+  .btn {
+    width: 176px;
+    height: 52px;
+    margin-top: 10px;
+    font-size: 18px;
+    color: #ffffff;
+    background-color: #3b82f6;
+    border-radius: 26px;
+  }
+</style>

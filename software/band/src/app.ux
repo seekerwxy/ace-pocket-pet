@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.log('[pocket-pet-band] app created')
+  },
+  onDestroy() {
+    console.log('[pocket-pet-band] app destroyed')
+  }
+}
+</script>

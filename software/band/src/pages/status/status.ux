@@ -1,0 +1,285 @@
+<template>
+  <div class="page">
+    <!-- 宠物表情 + 状态 -->
+    <text class="face">{{faceEmoji}}</text>
+    <text class="state">{{stateText}}</text>
+
+    <!-- 属性条 -->
+    <div class="row">
+      <text class="lab">饱腹</text>
+      <div class="bar"><div class="fill b-hunger" style="width: {{hungerPct}}%"></div></div>
+    </div>
+    <div class="row">
+      <text class="lab">心情</text>
+      <div class="bar"><div class="fill b-happy" style="width: {{happinessPct}}%"></div></div>
+    </div>
+    <div class="row">
+      <text class="lab">精力</text>
+      <div class="bar"><div class="fill b-energy" style="width: {{energyPct}}%"></div></div>
+    </div>
+
+    <text class="meta">第 {{day}} 天 ｜ 余额 {{balance}} ｜ {{connText}}</text>
+
+    <!-- 操作按钮 -->
+    <div class="btn-row">
+      <input type="button" class="btn" value="喂食" onclick="doAction('feed')" />
+      <input type="button" class="btn" value="玩耍" onclick="doAction('play')" />
+    </div>
+    <div class="btn-row">
+      <input type="button" class="btn" value="摸摸" onclick="doAction('pet')" />
+      <input type="button" class="btn" value="睡觉/叫醒" onclick="doAction('sleep')" />
+    </div>
+    <div class="btn-row">
+      <input type="button" class="btn" value="切换模式" onclick="doAction('mode')" />
+      <input type="button" class="btn" value="刷新" onclick="refresh" />
+    </div>
+  </div>
+</template>
+
+<script>
+  // M3 主页面：interconnect 轮询宠物状态 + 操作按钮
+  // 消息协议见 README「手环快应用 ↔ 安卓配套 App 消息协议 v1」
+  import interconnect from '@system.interconnect'
+  import vibrator from '@system.vibrator'
+
+  const POLL_MS = 10000 // 轮询间隔（可改 5000~30000）
+  const FACE_MAP = {
+    happy: '😊', sad: '😢', angry: '😠', sleepy: '😴', dead: '💀',
+    love: '😍', excited: '🤩', dance: '🕺', thinking: '🤔',
+    surprised: '😲', confused: '😕', rest: '😴', idle: '🐶',
+    default: '🐶'
+  }
+
+  let ic = null
+  let pollTimer = null
+  let lastAlertCritical = false // 提醒去重：状态变化才振动
+  let sendCount = 0            // 诊断：累计发送次数
+
+  export default {
+    private: {
+      faceEmoji: '🐶',
+      stateText: '连接中...',
+      hungerPct: 0,
+      happinessPct: 0,
+      energyPct: 0,
+      day: 1,
+      balance: '---',
+      connText: '未连接'
+    },
+    onReady() {
+      const self = this
+      ic = interconnect.instance()
+      if (ic) {
+        // 注意：instance() 初始 onmessage 为 undefined，必须无条件赋值
+        ic.onmessage = function (data) {
+          self.handleMessage(data)
+        }
+      }
+      // 轮询宠物状态
+      self.refresh()
+      pollTimer = setInterval(function () {
+        self.refresh()
+      }, POLL_MS)
+    },
+    onHide() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+    },
+    onShow() {
+      const self = this
+      if (!pollTimer) {
+        self.refresh()
+        pollTimer = setInterval(function () {
+          self.refresh()
+        }, POLL_MS)
+      }
+    },
+    onDestroy() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+    },
+    // ---- 消息处理 ----
+    // 兼容三种数据结构：
+    //   A. data.data = 信封字符串 '{"id":..,"response":"{...}"}'
+    //   B. data.data = 响应体直接 {cmd:"state",...} 或它的字符串
+    //   C. data = 上面任一种
+    // 调试期：把收到的原文显示在屏幕上
+    handleMessage(data) {
+      let raw = (data && data.data !== undefined) ? data.data : data
+      if (raw === undefined || raw === null || raw === '') {
+        this.connText = '收到空数据'
+        return
+      }
+      const rawStr = typeof raw === 'string' ? raw : JSON.stringify(raw)
+      console.log('[status] recv:', rawStr)
+
+      // 先整体解析成对象
+      let packet = raw
+      if (typeof raw === 'string') {
+        try { packet = JSON.parse(raw) } catch (e) {
+          this.connText = '非JSON: ' + rawStr.substring(0, 30)
+          return
+        }
+      }
+      if (!packet || typeof packet !== 'object') {
+        this.connText = '非对象: ' + rawStr.substring(0, 30)
+        return
+      }
+
+      // 找响应体：信封(response) 或 直接就是响应体(cmd)
+      let body = packet
+      if (packet.response !== undefined) {
+        body = packet.response
+        if (typeof body === 'string') {
+          try { body = JSON.parse(body) } catch (e) {
+            this.connText = 'response非JSON: ' + rawStr.substring(0, 40)
+            return
+          }
+        }
+      }
+      if (!body || typeof body !== 'object') {
+        this.connText = '无有效响应: ' + rawStr.substring(0, 40)
+        return
+      }
+
+      this.connText = '收到: ' + rawStr.substring(0, 26) + '…'
+      if (body.cmd === 'state') {
+        this.applyState(body)
+      } else if (body.cmd === 'error') {
+        this.stateText = '错误: ' + (body.msg || '未知')
+      } else {
+        this.connText = '未知cmd: ' + rawStr.substring(0, 30)
+      }
+    },
+    applyState(s) {
+      this.hungerPct = Math.max(0, Math.min(100, s.hunger))
+      this.happinessPct = Math.max(0, Math.min(100, s.happiness))
+      this.energyPct = Math.max(0, Math.min(100, s.energy))
+      this.day = s.day || 1
+      this.balance = s.balance || '---'
+      const face = s.face || 'default'
+      // 模式显示区分：隐藏模式(时钟)用时钟图标，召唤模式用宠物表情
+      if (s.visible === false) {
+        this.faceEmoji = '🕐'
+        this.stateText = '隐藏模式·时钟'
+      } else {
+        this.faceEmoji = FACE_MAP[face] || '🐶'
+        const st = s.fainted ? '饿晕了!' : (s.asleep ? '睡觉中' : '醒着')
+        this.stateText = st
+      }
+      this.connText = '已连接'
+      // 提醒：饿晕或饱腹>=60 时振动一次（状态变化去重，避免每次轮询都震）
+      const critical = s.fainted || s.hunger >= 60
+      if (critical && !lastAlertCritical) {
+        vibrator.vibrate({ mode: 'long' })
+        console.log('[status] 提醒: 宠物饿了')
+      }
+      lastAlertCritical = critical
+    },
+    // ---- 请求 ----
+    refresh() {
+      this.send({ cmd: 'get_state' })
+    },
+    doAction(action) {
+      this.send({ cmd: 'action', do: action })
+    },
+    // 发送信封 {id, message:{msgtype:"PET", message:{...}}}，与安卓桥接 App 协议一致
+    send(msg) {
+      const self = this
+      if (!ic) { self.connText = '未连接'; return }
+      const envelope = {
+        id: String(Date.now()),
+        message: JSON.stringify({
+          msgtype: 'PET',
+          message: JSON.stringify(msg)
+        })
+      }
+      sendCount++
+      self.connText = '已发' + sendCount + '条, 等响应…'
+      ic.send({
+        data: envelope,
+        success: function () {
+          self.connText = '已发' + sendCount + '条, 等响应…'
+          console.log('[status] sent:', sendCount)
+        },
+        fail: function (data, code) {
+          self.connText = '发送失败 ' + code + ' (已发' + sendCount + ')'
+          console.log('[status] send fail:', data, code)
+        }
+      })
+    }
+  }
+</script>
+
+<style>
+  .page {
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    background-color: #101418;
+  }
+
+  .face {
+    font-size: 44px;
+    line-height: 52px;
+    height: 52px;
+  }
+
+  .state {
+    font-size: 16px;
+    color: #4ecca3;
+    margin-bottom: 8px;
+  }
+
+  .row {
+    flex-direction: row;
+    align-items: center;
+    width: 168px;
+    margin-bottom: 6px;
+  }
+
+  .lab {
+    font-size: 13px;
+    color: #9aa7c7;
+    width: 38px;
+  }
+
+  .bar {
+    flex: 1;
+    height: 10px;
+    background-color: #2a3558;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .fill {
+    height: 100%;
+    border-radius: 5px;
+  }
+
+  .b-hunger { background-color: #e94560; }
+  .b-happy { background-color: #ffd166; }
+  .b-energy { background-color: #4ecca3; }
+
+  .meta {
+    font-size: 12px;
+    color: #7a86a6;
+    margin-top: 6px;
+    margin-bottom: 10px;
+    lines: 2;
+  }
+
+  .btn-row {
+    flex-direction: row;
+    width: 168px;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .btn {
+    width: 80px;
+    height: 44px;
+    font-size: 15px;
+    color: #ffffff;
+    background-color: #3b82f6;
+    border-radius: 22px;
+  }
+</style>

@@ -23,9 +23,9 @@
 #define AP_PASS  "12345678"  // 至少 8 位
 
 // 家里路由器 (NTP 时间 / DeepSeek 余额, 来自 a-4)
-const char* ssid = "YOUR_WIFI-NAME";        // 替换为你的 WiFi 账号
-const char* password = "YOUR_WIFI_PASSWORD";        // 替换为你的 WiFi 密码
-const char* deepseek_api_key = "YOUR_API_KEY"; // 替换为你的 DeepSeek API Key
+const char* ssid = "YOUR";        // 替换为你的 WiFi 账号
+const char* password = "YOUR";        // 替换为你的 WiFi 密码
+const char* deepseek_api_key = "YOUR"; // 替换为你的 DeepSeek API Key
 
 // ------------------------------ 定时参数 ------------------------------
 #define STAT_TICK_MS        30000UL   // 宠物属性每 30 秒结算一次
@@ -650,6 +650,20 @@ void handleSerial() {
         Serial.println(F("  mode       切换模式/查看当前模式"));
         Serial.println(F("  hide       切换到 隐藏pet (时钟页)"));
         Serial.println(F("  summon     切换到 召唤pet (宠物页)"));
+        Serial.println(F("  ip         查看 WiFi 连接状态和局域网IP"));
+      }
+      else if (cmd == "ip") {
+        Serial.print(F("WiFi 状态: "));
+        Serial.println(WiFi.status() == WL_CONNECTED ? F("已连接") : F("未连接"));
+        if (WiFi.status() == WL_CONNECTED) {
+          Serial.print(F("局域网IP: http://"));
+          Serial.println(WiFi.localIP());
+          Serial.println(F("  API: GET /api/state 查状态 | /api/action?do=feed 喂食"));
+        } else {
+          Serial.print(F("正在尝试连接: "));
+          Serial.println(ssid);
+          Serial.println(F("排查: ① WiFi名/密码是否正确 ② 路由器是否开了2.4G频段 (ESP32-S2仅支持2.4G) ③ 信号是否太弱 ④ 确认已重新上传固件"));
+        }
       }
       else if (cmd == "feed") { doFeed(); Serial.println(F("喂食完成")); }
       else if (cmd == "pet")  { doPet();  Serial.println(F("摸摸完成")); }
@@ -716,7 +730,7 @@ button:active{transform:scale(.97)}
 .row button{flex:1;background:#33416b}
 </style>
 </head><body>
-<h2>&#128062; Pocket Pet 1.0</h2>
+<h2>&#128062; Pocket Pet 1.1</h2>
 <div class="card">
 <span class="lab">心情 (Happiness)</span>
 <div class="bar"><div class="b-h" style="width:__H__%"></div></div>
@@ -781,6 +795,52 @@ void handleRoot() {
 }
 
 // ============================================================================
+//  Pocket Pet JSON API v1 (手环快应用 / 安卓配套App 用)
+//    GET /api/state                        → 宠物全状态 JSON
+//    GET /api/action?do=feed|pet|play|sleep|wake|mode|hide|summon|stats
+//                                          → 执行动作并回传状态 JSON
+//  协议契约见 software/band/README.md
+// ============================================================================
+void sendStateJson() {
+  JsonDocument doc;              // ArduinoJson 7.x 写法（6.x 的 StaticJsonDocument 已移除）
+  doc["v"] = 1;                      // 协议版本
+  doc["hunger"] = hunger;            // 0~100, 越高越饿
+  doc["happiness"] = happiness;      // 0~100
+  doc["energy"] = energy;            // 0~100
+  doc["asleep"] = asleep;
+  doc["fainted"] = fainted;
+  doc["visible"] = petVisible;       // true=召唤pet false=隐藏pet(时钟)
+  doc["face"] = currentFaceName;     // 当前表情名 (happy/sad/sleepy/...)
+  doc["day"] = (millis() - bootMs) / 86400000UL + 1;  // 存活天数
+  doc["balance"] = deepseek_balance; // DeepSeek 余额文本
+  doc["mode"] = petVisible ? "summon" : "hidden";
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
+void handleApiState() {
+  sendStateJson();
+}
+
+void handleApiAction() {
+  if (server.hasArg("do")) {
+    String act = server.arg("do");
+    if      (act == "pet")    doPet();
+    else if (act == "feed")   doFeed();
+    else if (act == "play")   doPlay();
+    else if (act == "sleep")  doSleepToggle();
+    else if (act == "wake")   { if (asleep) wakeUp(); }
+    else if (act == "mode")   toggleMode();
+    else if (act == "hide")   { if (petVisible) toggleMode(); }
+    else if (act == "summon") { if (!petVisible) toggleMode(); }
+    else if (act == "stats")  showStatsScreen();
+    // 未知动作: 只回状态, 不报错
+  }
+  sendStateJson();
+}
+
+// ============================================================================
 //  查询 DeepSeek 余额 (来自 a-4) —— 由后台任务 balanceTask 调用
 // ============================================================================
 void fetchDeepSeekBalance() {
@@ -800,8 +860,8 @@ void fetchDeepSeekBalance() {
     if (httpCode == HTTP_CODE_OK) {
       String payload = https.getString();
 
-      // 解析JSON
-      DynamicJsonDocument doc(1024);
+      // 解析JSON (ArduinoJson 7.x 写法)
+      JsonDocument doc;
       deserializeJson(doc, payload);
 
       // 提取余额, 根据你的账户币种选择对应索引 (通常为第一个)
@@ -840,7 +900,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println();
-  Serial.println(F("=== Pocket Pet 1.0 ==="));
+  Serial.println(F("=== Pocket Pet 1.1 ==="));
   randomSeed(micros());
 
   pinMode(BTN_PIN, INPUT_PULLUP);
@@ -861,7 +921,7 @@ void setup() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
-  display.setCursor(0, 0);  display.println(F("Pocket Pet 1.0"));
+  display.setCursor(0, 0);  display.println(F("Pocket Pet 1.1"));
   display.setCursor(0, 16); display.println(F("S2 Mini + 0.96 OLED"));
   display.setCursor(0, 32); display.println(F("AP: PocketPet"));
   display.setCursor(0, 48); display.println(F("STA: WiFi connecting..."));
@@ -877,6 +937,8 @@ void setup() {
   configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
 
   server.on("/", handleRoot);
+  server.on("/api/state", handleApiState);
+  server.on("/api/action", handleApiAction);
   server.begin();
 
   delay(2000);
@@ -898,6 +960,15 @@ void setup() {
 
 void loop() {
   server.handleClient();
+
+  // 联网成功后打印一次局域网 IP (手环/配套App 配置用)
+  static bool staIpPrinted = false;
+  if (!staIpPrinted && WiFi.status() == WL_CONNECTED) {
+    staIpPrinted = true;
+    Serial.print(F("[API] STA 已连接, 局域网地址: http://"));
+    Serial.println(WiFi.localIP());
+    Serial.println(F("[API] GET /api/state 查状态 | /api/action?do=feed|pet|play|sleep|wake|mode|hide|summon|stats 控制"));
+  }
   handleButton();
   handleSerial();
 

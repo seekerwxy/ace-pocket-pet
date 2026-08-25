@@ -1,0 +1,107 @@
+<template>
+  <div class="page">
+    <text class="title">Pocket Pet 连接测试</text>
+    <text class="url">目标: {{url}}</text>
+    <text class="status">{{status}}</text>
+    <text class="detail">{{detail}}</text>
+    <input type="button" class="btn" value="重新测试" onclick="testFetch" />
+    <input type="button" class="btn" value="震动测试" onclick="testVibrate" />
+  </div>
+</template>
+
+<script>
+  // ⚠️ 本页用 fetch —— 官方支持明细称小米手环9/9 Pro 不支持 fetch：
+  //    模拟器可跑，手环9 真机预期失败（真机联网方案见 README「关键限制」）。
+  //    若真机实测可用（文档滞后），则 M0 直接通过；否则按所选路线改造本页。
+  import fetch from '@system.fetch'
+  import vibrator from '@system.vibrator'
+
+  // TODO: 改成你的 ESP32 在家庭 WiFi 下的局域网 IP（端口 80 可省略）
+  // 查看方法：ESP32 串口监视器 / 路由器 DHCP 客户端列表
+  const BASE_URL = 'http://192.168.1.100/'
+
+  export default {
+    private: {
+      url: BASE_URL,
+      status: '等待测试...',
+      detail: ''
+    },
+    onReady() {
+      this.testFetch() // 打开页面自动测一次
+    },
+    testFetch() {
+      const self = this
+      self.status = '请求中...'
+      self.detail = ''
+      fetch.fetch({
+        url: BASE_URL,
+        success: function (response) {
+          self.status = '成功! HTTP ' + response.code
+          const data = response.data
+          if (typeof data === 'string') {
+            self.detail = data.substring(0, 80)
+          } else {
+            self.detail = JSON.stringify(data).substring(0, 80)
+          }
+          console.log('[pocket-pet-band] fetch ok, code=' + response.code)
+        },
+        fail: function (data, code) {
+          self.status = '失败! errCode=' + code
+          self.detail = String(data).substring(0, 80)
+          console.log('[pocket-pet-band] fetch fail, code=' + code + ', msg=' + data)
+        }
+      })
+    },
+    testVibrate() {
+      vibrator.vibrate({
+        mode: 'long'
+      })
+    }
+  }
+</script>
+
+<style>
+  .page {
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    background-color: #101418;
+  }
+
+  .title {
+    font-size: 22px;
+    font-weight: bold;
+    color: #ffd166;
+    margin-bottom: 10px;
+  }
+
+  .url {
+    font-size: 16px;
+    color: #9aa7c7;
+    margin-bottom: 12px;
+    lines: 2;
+  }
+
+  .status {
+    font-size: 20px;
+    color: #4ecca3;
+    margin-bottom: 6px;
+  }
+
+  .detail {
+    font-size: 14px;
+    color: #c5cdea;
+    margin-bottom: 14px;
+    lines: 4;
+  }
+
+  .btn {
+    width: 176px;
+    height: 52px;
+    margin-top: 10px;
+    font-size: 18px;
+    color: #ffffff;
+    background-color: #3b82f6;
+    border-radius: 26px;
+  }
+</style>

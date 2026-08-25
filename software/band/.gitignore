@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# build output
+build/
+dist/
+out/
+
+# quickapp packages
+*.rpk
+*.vpk
+
+# logs
+*.log
+npm-debug.log*
+
+# OS junk
+.DS_Store
+Thumbs.db
