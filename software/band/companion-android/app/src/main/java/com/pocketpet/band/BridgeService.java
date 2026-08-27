@@ -91,7 +91,7 @@ public class BridgeService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
 
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("PocketPet Bridge")
+                .setContentTitle("pocket pet bridge")
                 .setContentText("手环桥接运行中")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .setContentIntent(pi)

@@ -8,7 +8,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="PocketPet Bridge — 手环互联 + ESP32"
+        android:text="pocket pet bridge — 手环互联 + ESP32"
         android:textSize="18sp"
         android:textStyle="bold" />
 

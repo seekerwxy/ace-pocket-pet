@@ -11,8 +11,8 @@ android {
         applicationId = "com.pocketpet.band"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.0.0"
+        versionCode = 5
+        versionName = "1.1.0"
     }
 
     // 签名必须与手环快应用 rpk 一致（interconnect 要求签名匹配）。

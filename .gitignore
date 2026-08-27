@@ -27,9 +27,6 @@ npm-debug.log*
 *.iml
 local.properties
 
-# 研究下载（第三方源码，不入库）
-software/band/_research/
-
 # 构建工具依赖与密钥（不入库）
 software/band/companion-android/tools/*.jar
 software/band/companion-android/tools/*.jks

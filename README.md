@@ -1,6 +1,6 @@
 # Ace Pocket Pet（口袋宠物）
 
-> 版本：**项目 v1.1** ｜ **固件 Pocket Pet 1.1** ｜ **手环/手机软件 v1.0**
+> 版本：**项目 v1.2** ｜ **固件 Pocket Pet 1.1** ｜ **手环/手机软件 v1.1**
 > 平台：Lolin S2 mini（ESP32-S2）+ 0.96 寸 SSD1306 OLED
 
 ---
@@ -29,6 +29,8 @@
 3. **刷固件** → 同一篇组装教程里有步骤（Arduino IDE 一键上传）
 
 > 💡 **不需要任何编程基础**，全部照教程点几下、焊几根线就行。整套硬件约 35~60 元。
+
+> 🔋 **可选升级：加装电池**（14250 锂电池 + USB-C 充放电模块）后，宠物能**脱离电脑、揣兜里带着走**——平时插 USB-C 充电，拔掉就能独立运行。见[购买指南](hardware/bom/README.md)和[组装指南](hardware/build-guide/README.md)里的「便携供电」。
 
 ---
 
@@ -87,13 +89,13 @@
 
 | 组件 | 位置 | 版本 |
 | --- | --- | --- |
-| 手环端快应用 | `software/band/src/` | v1.0 |
-| 手机端桥接 App | `software/band/companion-android/` | v1.0 |
+| 手环端快应用（pocket pet） | `software/band/src/` | v1.1 |
+| 手机端桥接 App（pocket pet bridge） | `software/band/companion-android/` | v1.1 |
 
 **需要准备**：小米手环 9、安卓手机（已装「小米运动健康」并配对）、手机和 ESP32 连同一个 WiFi。
 **详细安装步骤**见 [`software/band/README.md`](software/band/README.md)。
 
-> ⚠️ **已知限制**：当前软件版本（v1.0）中，手环端点击「**切换模式**」按钮并**不会有反应**（该功能尚未完善）；其余「喂食 / 玩耍 / 摸摸 / 睡觉」均正常。
+> ⚠️ **已知限制**：当前软件版本（v1.1）中，手环端点击「**切换模式**」按钮并**不会有反应**（该功能尚未完善）；其余「喂食 / 玩耍 / 摸摸 / 睡觉」均正常。
 
 ---
 
@@ -124,6 +126,7 @@ ace-pocket-pet/
 | 上传失败 / 卡在 Connecting | 按住 BOOT 键再按 RESET 键进入下载模式 |
 | 余额一直显示 `---` | 没连上家里 WiFi，或 API Key 填错 |
 | 手机网页打不开 | 确认连的是 PocketPet 热点，访问 http://192.168.4.1 |
+| 电池供电时宠物没反应 | 检查电池/模块接线（正负极、共地），确认模块升压输出 5V；没电了就插 USB-C 充电 |
 
 完整排查表见 [组装教程 → 故障排查](hardware/build-guide/README.md#8-故障排查)。
 
